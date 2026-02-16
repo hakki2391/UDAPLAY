@@ -1,0 +1,1 @@
+﻿# UdaPlay Submission\n\nThis repo contains only the Udaplay solution notebooks and required starter assets (games + lib).\n\n- project/starter/Udaplay_01_solution_project.ipynb\n- project/starter/Udaplay_02_solution_project.ipynb\n

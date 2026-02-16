@@ -1,0 +1,6 @@
+﻿# Ignore local secrets
+.env
+**/.env
+__pycache__/
+**/__pycache__/
+
