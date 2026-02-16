@@ -4,3 +4,8 @@
 __pycache__/
 **/__pycache__/
 
+# Local vector DB persistence
+chromadb/
+**/chromadb/
+*.sqlite3
+

@@ -1,4 +1,5 @@
 from typing import List, Optional, Dict, Any
+import os
 from pydantic import BaseModel
 from openai import OpenAI
 from lib.messages import (
@@ -57,11 +58,65 @@ class LLM:
                response_format: BaseModel = None,) -> AIMessage:
         messages = self._convert_input(input)
         payload = self._build_payload(messages)
-        if response_format:
-            payload.update({"response_format": response_format})
-            response = self.client.beta.chat.completions.parse(**payload)
-        else:
-            response = self.client.chat.completions.create(**payload)
+
+        def is_model_access_error(exc: Exception) -> bool:
+            text = f"{exc!r}".lower()
+            return (
+                "model_not_found" in text
+                or "does not have access to model" in text
+                or "permissiondeniederror" in text
+            )
+
+        candidates: List[str] = []
+        if self.model:
+            candidates.append(self.model)
+
+        env_primary = os.getenv("OPENAI_CHAT_MODEL")
+        if env_primary:
+            candidates.append(env_primary)
+
+        env_fallbacks = os.getenv("OPENAI_CHAT_MODEL_FALLBACKS", "")
+        for m in [x.strip() for x in env_fallbacks.split(",") if x.strip()]:
+            candidates.append(m)
+
+        # Reasonable defaults; we'll try in order until one succeeds.
+        candidates.extend([
+            "gpt-4o-mini",
+            "gpt-4o",
+            "gpt-4.1-mini",
+            "gpt-4.1",
+            "gpt-3.5-turbo",
+        ])
+
+        # de-dupe, keep order
+        seen = set()
+        model_candidates: List[str] = []
+        for m in candidates:
+            if m and m not in seen:
+                seen.add(m)
+                model_candidates.append(m)
+
+        last_error: Exception | None = None
+        response = None
+        for model in model_candidates:
+            payload["model"] = model
+            try:
+                if response_format:
+                    payload.update({"response_format": response_format})
+                    response = self.client.beta.chat.completions.parse(**payload)
+                else:
+                    response = self.client.chat.completions.create(**payload)
+                # Persist the working model for subsequent calls.
+                self.model = model
+                break
+            except Exception as e:
+                last_error = e
+                if is_model_access_error(e):
+                    continue
+                raise
+
+        if response is None:
+            raise last_error if last_error else RuntimeError("LLM invocation failed")
         choice = response.choices[0]
         message = choice.message
 
